@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --glass-bg: rgba(15, 23, 32, 0.72);
+  --glass-border: rgba(45, 212, 191, 0.18);
+  --glow-teal: rgba(45, 212, 191, 0.35);
+  --glow-cyan: rgba(34, 211, 238, 0.25);
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background: radial-gradient(ellipse at 20% 0%, rgba(45, 212, 191, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 100%, rgba(34, 211, 238, 0.06) 0%, transparent 50%),
+    #0a0f14;
+  min-height: 100vh;
+}
+
+@layer components {
+  .glass-panel {
+    @apply rounded-xl border backdrop-blur-glass;
+    background: var(--glass-bg);
+    border-color: var(--glass-border);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .glass-panel-hover {
+    @apply glass-panel transition-all duration-200;
+  }
+
+  .glass-panel-hover:hover {
+    border-color: rgba(45, 212, 191, 0.35);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 20px var(--glow-teal);
+  }
+
+  .status-badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
+  }
+
+  .btn-primary {
+    @apply px-4 py-2 rounded-lg bg-accent-teal/20 text-accent-teal border border-accent-teal/30
+      hover:bg-accent-teal/30 transition-all font-medium text-sm;
+  }
+
+  .btn-ghost {
+    @apply px-3 py-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-all text-sm;
+  }
+
+  .input-field {
+    @apply w-full px-3 py-2 rounded-lg bg-black/30 border border-white/10
+      focus:border-accent-teal/50 focus:outline-none focus:ring-1 focus:ring-accent-teal/30
+      text-white placeholder-gray-500 text-sm;
+  }
+}
+
+.mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(45, 212, 191, 0.2);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(45, 212, 191, 0.35);
+}
