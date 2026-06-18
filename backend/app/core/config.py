@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 480
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    tech_username: str = "tech"
+    tech_password: str = "tech123"
+    telemetry_debug: bool = True
 
     @property
     def cors_origin_list(self) -> list[str]:

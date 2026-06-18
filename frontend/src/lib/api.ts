@@ -1,4 +1,12 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const getApiUrl = () => {
+  const host = window.location.hostname;
+  const protocol = window.location.protocol;
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return import.meta.env.VITE_API_URL || `${protocol}//${host}:8000`;
+  }
+  return `${protocol}//${host}:8000`;
+};
+const API_URL = getApiUrl();
 
 function getToken(): string | null {
   return localStorage.getItem('token');
@@ -36,11 +44,22 @@ export const api = {
 
   getGroups: () => request<import('../types').Group[]>('/api/groups'),
 
-  getGroup: (id: string) => request<import('../types').Group>(`/api/groups/${id}`),
+  getGroup: (id: number) => request<import('../types').Group>(`/api/groups/${id}`),
 
-  getElevators: (groupId?: string, page = 1, pageSize = 500) => {
+  updateGroup: (id: number, patch: Partial<import('../types').Group> & { device_id?: string }) =>
+    request<import('../types').Group>(`/api/groups/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  deleteGroup: (id: number) =>
+    request<{ ok: boolean }>(`/api/groups/${id}`, {
+      method: 'DELETE',
+    }),
+
+  getElevators: (groupId?: number, page = 1, pageSize = 500) => {
     const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
-    if (groupId) params.set('group_id', groupId);
+    if (groupId !== undefined) params.set('group_id', String(groupId));
     return request<import('../types').Elevator[]>(`/api/elevators?${params}`);
   },
 
@@ -60,14 +79,17 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  getPendingConfigs: () =>
-    request<import('../types').PendingConfig[]>('/api/elevators/pending-configs/list'),
-
-  syncConfig: (pendingConfigId: string, action: 'apply' | 'reject') =>
-    request('/api/elevators/sync', {
-      method: 'POST',
-      body: JSON.stringify({ pending_config_id: pendingConfigId, action }),
+  changePassword: (oldPassword: string, newPassword: string) =>
+    request('/api/users/me/password', {
+      method: 'PUT',
+      body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
     }),
 
   getUsers: () => request<import('../types').User[]>('/api/users'),
+
+  publishMockConfig: (payload: Record<string, unknown>) =>
+    request<{ group_id: number; device_id: string }>('/api/elevators/device-config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.models.models import Elevator, ElevatorData, Event, Group, group_elevators
 from app.services.dfw_protocol import decode_uint64, parse_payload
 from app.services.ws_manager import ws_manager
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,14 @@ class StateEngine:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self._prev_states: dict[UUID, dict[str, Any]] = {}
+
+    async def get_group_by_id(self, group_id: UUID) -> Group | None:
+        result = await self.session.execute(select(Group).where(Group.group_id == group_id))
+        return result.scalar_one_or_none()
+
+    async def get_group_by_dad_group_id(self, dad_group_id: int) -> Group | None:
+        result = await self.session.execute(select(Group).where(Group.dad_group_id == dad_group_id))
+        return result.scalar_one_or_none()
 
     async def get_group_by_device_id(self, device_id: str) -> Group | None:
         result = await self.session.execute(select(Group).where(Group.device_id == device_id))
@@ -44,11 +53,32 @@ class StateEngine:
                 return data
         return parse_payload(payload)
 
-    async def process_state_packet(self, group_device_id: str, payload: bytes) -> dict[str, Any] | None:
-        group = await self.get_group_by_device_id(group_device_id)
+    async def process_state_packet(self, group_ref: str, payload: bytes) -> dict[str, Any] | None:
+        group: Group | None = None
+        lookup = "unknown"
+        try:
+            group_uuid = UUID(group_ref)
+            group = await self.get_group_by_id(group_uuid)
+            lookup = "uuid"
+        except Exception:
+            try:
+                group = await self.get_group_by_dad_group_id(int(group_ref))
+                lookup = "dad_group_id"
+            except Exception:
+                group = await self.get_group_by_device_id(group_ref)
+                lookup = "device_id"
+
         if not group:
-            logger.warning("Unknown group device_id: %s", group_device_id)
+            logger.warning("Unknown group reference: %s", group_ref)
             return None
+        if settings.telemetry_debug:
+            logger.info(
+                "Telemetry group resolved via %s ref=%s -> dad_group_id=%s device_id=%s",
+                lookup,
+                group_ref,
+                group.dad_group_id,
+                group.device_id,
+            )
 
         try:
             raw_value = self._parse_state_value(payload)
@@ -63,22 +93,39 @@ class StateEngine:
                 "Group ID mismatch: packet=%s db=%s device=%s",
                 telemetry.group_id,
                 group.dad_group_id,
-                group_device_id,
+                group_ref,
             )
 
         elevator = await self.get_elevator_by_car(group, telemetry.car_id)
         if not elevator:
             logger.warning("Unknown car_id %s in group %s", telemetry.car_id, group.dad_group_id)
             return None
+        if settings.telemetry_debug:
+            logger.info(
+                "Telemetry decoded dad_group_id=%s car_id=%s floor=%s speed=%s -> elevator_id=%s",
+                telemetry.group_id,
+                telemetry.car_id,
+                telemetry.current_landing,
+                telemetry.speed,
+                str(elevator.elevator_id),
+            )
 
         now = datetime.now(timezone.utc)
-        prev = self._prev_states.get(elevator.elevator_id, {})
 
         result = await self.session.execute(
             select(ElevatorData).where(ElevatorData.elevator_id == elevator.elevator_id)
         )
         data = result.scalar_one_or_none()
-        if not data:
+        
+        prev = {}
+        if data:
+            prev = {
+                "current_landing": data.current_landing,
+                "door_front": data.door_front,
+                "door_rear": data.door_rear,
+                "safety_faulted": data.safety_faulted,
+            }
+        else:
             data = ElevatorData(elevator_id=elevator.elevator_id)
             self.session.add(data)
 
@@ -137,7 +184,7 @@ class StateEngine:
             await ws_manager.broadcast_event({
                 "time": now.isoformat(),
                 "elevator_id": str(elevator.elevator_id),
-                "group_id": str(group.group_id),
+                "group_id": str(group.dad_group_id),
                 "event_type": event_type,
                 "event_code": event_code,
                 "payload": event_payload,
@@ -157,15 +204,24 @@ class StateEngine:
             "is_smartrise": telemetry.is_smartrise,
             "last_update": now.isoformat(),
             "online": True,
-            "group_id": str(group.group_id),
+            "group_id": str(group.dad_group_id),
         }
 
         self._prev_states[elevator.elevator_id] = state_out
         await ws_manager.broadcast_elevator_update(str(elevator.elevator_id), state_out)
         return state_out
 
-    async def process_heartbeat(self, group_device_id: str) -> None:
-        group = await self.get_group_by_device_id(group_device_id)
+    async def process_heartbeat(self, group_ref: str) -> None:
+        group: Group | None = None
+        try:
+            group_uuid = UUID(group_ref)
+            group = await self.get_group_by_id(group_uuid)
+        except Exception:
+            try:
+                group = await self.get_group_by_dad_group_id(int(group_ref))
+            except Exception:
+                group = await self.get_group_by_device_id(group_ref)
+
         if not group:
             return
 

@@ -8,12 +8,12 @@ export default {
         surface: {
           DEFAULT: '#0a0f14',
           card: 'rgba(15, 23, 32, 0.75)',
-          border: 'rgba(45, 212, 191, 0.15)',
+          border: 'rgba(9, 80, 127, 0.25)',
         },
         accent: {
-          teal: '#2dd4bf',
-          cyan: '#22d3ee',
-          green: '#34d399',
+          teal: '#09507f', // Deep blue: rgb(9, 80, 127)
+          cyan: '#38bdf8', // Sky blue
+          green: '#64748b', // Slate grey
         },
       },
       backdropBlur: {

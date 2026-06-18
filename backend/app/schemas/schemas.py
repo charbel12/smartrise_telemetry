@@ -1,7 +1,20 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+
+def _normalize_and_validate_device_id(value: str) -> str:
+    v = (value or "").strip().lower()
+    if not v:
+        raise ValueError("device_id is required")
+    if len(v) > 64:
+        raise ValueError("device_id must be at most 64 characters")
+    # MQTT topic level safety: these characters break routing/wildcards or parsing
+    for ch in ("/", "+", "#"):
+        if ch in v:
+            raise ValueError("device_id must not contain '/', '+', or '#'")
+    return v
 
 
 class Token(BaseModel):
@@ -59,8 +72,7 @@ class UserUpdate(BaseModel):
 
 
 class GroupOut(BaseModel):
-    group_id: UUID
-    dad_group_id: int
+    group_id: int
     device_id: str
     group_name: str
     is_smartrise: bool
@@ -69,12 +81,34 @@ class GroupOut(BaseModel):
     num_floors: int
     number_of_cars: int
     elevator_count: int = 0
+    online_count: int = 0
+    fault_count: int = 0
 
-    model_config = {"from_attributes": True}
+
+def group_to_out(
+    group,
+    *,
+    elevator_count: int = 0,
+    online_count: int = 0,
+    fault_count: int = 0,
+) -> GroupOut:
+    return GroupOut(
+        group_id=group.dad_group_id,
+        device_id=group.device_id,
+        group_name=group.group_name,
+        is_smartrise=group.is_smartrise,
+        description=group.description,
+        ip_address=group.ip_address,
+        num_floors=group.num_floors,
+        number_of_cars=group.number_of_cars,
+        elevator_count=elevator_count,
+        online_count=online_count,
+        fault_count=fault_count,
+    )
 
 
 class GroupCreate(BaseModel):
-    dad_group_id: int
+    dad_group_id: int | None = None
     device_id: str
     group_name: str
     is_smartrise: bool = False
@@ -82,6 +116,33 @@ class GroupCreate(BaseModel):
     ip_address: str | None = None
     num_floors: int = 10
     number_of_cars: int = 1
+
+    @field_validator("device_id")
+    @classmethod
+    def normalize_device_id(cls, v: str) -> str:
+        return _normalize_and_validate_device_id(v)
+
+
+class GroupUpdate(BaseModel):
+    device_id: str | None = None
+    group_name: str | None = None
+    is_smartrise: bool | None = None
+    description: str | None = None
+    ip_address: str | None = None
+    num_floors: int | None = None
+    number_of_cars: int | None = None
+
+    @field_validator("device_id")
+    @classmethod
+    def normalize_device_id(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _normalize_and_validate_device_id(v)
+
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str
 
 
 class ElevatorFloorConfigOut(BaseModel):
@@ -113,7 +174,7 @@ class ElevatorOut(BaseModel):
     landing_offset: float
     bottom_position: float
     floor_height: float
-    group_ids: list[UUID] = []
+    group_ids: list[int] = []
     floor_configs: list[ElevatorFloorConfigOut] = []
     data: ElevatorDataOut | None = None
 
@@ -140,17 +201,26 @@ class ElevatorUpdate(BaseModel):
 class EventOut(BaseModel):
     time: datetime
     elevator_id: UUID
-    group_id: UUID | None = None
+    group_id: int | None = None
     event_type: str
     event_code: str | None = None
     payload: dict = {}
 
-    model_config = {"from_attributes": True}
+
+def event_to_out(event, dad_group_id: int | None) -> EventOut:
+    return EventOut(
+        time=event.time,
+        elevator_id=event.elevator_id,
+        group_id=dad_group_id,
+        event_type=event.event_type,
+        event_code=event.event_code,
+        payload=event.payload or {},
+    )
 
 
 class EventQuery(BaseModel):
     elevator_ids: list[UUID] | None = None
-    group_ids: list[UUID] | None = None
+    group_ids: list[int] | None = None
     event_types: list[str] | None = None
     start_time: datetime | None = None
     end_time: datetime | None = None
@@ -183,7 +253,7 @@ class DashboardSummary(BaseModel):
 
 
 class DadConfigGroup(BaseModel):
-    id: int = Field(ge=0, le=1023)
+    id: int | None = Field(default=None, ge=0, le=1023)
     device_id: str
     name: str
     description: str | None = None
@@ -192,15 +262,29 @@ class DadConfigGroup(BaseModel):
     is_smartrise: bool = False
     ip_address: str | None = None
 
+    @field_validator("device_id")
+    @classmethod
+    def normalize_device_id(cls, v: str) -> str:
+        return _normalize_and_validate_device_id(v)
+
+
+class DadConfigFloor(BaseModel):
+    index: int
+    label: str
+    openings_front: bool = False
+    openings_rear: bool = False
+
 
 class DadConfigCar(BaseModel):
     id: int = Field(ge=0, le=7)
     name: str
+    speed: int = 0
     group_landing_offset: float = 0.0
     bottom_position: float = 0.0
     floor_height: float = 3.0
-    front_labels: list[str]
-    rear_labels: list[str]
+    has_rear: bool = False
+    floor_count: int = 1
+    floors: list[DadConfigFloor]
 
 
 class DadConfigPayload(BaseModel):

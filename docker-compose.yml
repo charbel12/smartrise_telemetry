@@ -1,6 +1,7 @@
 services:
   postgres:
     image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: telemetry
       POSTGRES_PASSWORD: telemetry_secret
@@ -11,32 +12,34 @@ services:
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U telemetry -d telemetry_db"]
+      test: [ "CMD-SHELL", "pg_isready -U telemetry -d telemetry_db" ]
       interval: 5s
       timeout: 5s
       retries: 10
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    build: ./mosquitto
+    restart: unless-stopped
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf
     ports:
       - "1883:1883"
       - "9001:9001"
-    healthcheck:
-      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -i healthcheck -W 3"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    environment:
+      # Base64-encoded JWT secret (HS256) used by mosquitto-jwt-auth plugin.
+      # Default matches backend's default JWT_SECRET_KEY in docker-compose.yml.
+      MOSQ_JWT_SECRET_BASE64: ${MOSQ_JWT_SECRET_BASE64:-dGVzdF9zbWFydHJpc2U=}
 
   backend:
     build: ./backend
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+asyncpg://telemetry:telemetry_secret@postgres:5432/telemetry_db
       MQTT_BROKER_HOST: mosquitto
       MQTT_BROKER_PORT: 1883
-      JWT_SECRET_KEY: change-me-in-production-use-long-random-string
+      JWT_SECRET_KEY: test_smartrise
       JWT_ALGORITHM: HS256
+      TELEMETRY_DEBUG: "true"
       ACCESS_TOKEN_EXPIRE_MINUTES: 480
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
     ports:
@@ -45,13 +48,14 @@ services:
       postgres:
         condition: service_healthy
       mosquitto:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./backend:/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   frontend:
     build: ./frontend
+    restart: unless-stopped
     ports:
       - "5173:5173"
     environment:
@@ -63,6 +67,23 @@ services:
       - ./frontend:/app
       - /app/node_modules
     command: npm run dev -- --host 0.0.0.0
+
+  db_backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: telemetry
+      POSTGRES_PASSWORD: telemetry_secret
+      POSTGRES_DB: telemetry_db
+      POSTGRES_HOST: postgres
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c 'chmod +x /backup.sh && echo "0 2 * * * /backup.sh" > /etc/crontabs/root && crond -f'
 
 volumes:
   postgres_data:

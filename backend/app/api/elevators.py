@@ -41,7 +41,7 @@ def _elevator_to_out(e: Elevator) -> ElevatorOut:
         landing_offset=e.landing_offset,
         bottom_position=e.bottom_position,
         floor_height=e.floor_height,
-        group_ids=[g.group_id for g in e.groups],
+        group_ids=[g.dad_group_id for g in e.groups],
         floor_configs=e.floor_configs,
         data=e.data,
     )
@@ -77,7 +77,7 @@ async def dashboard_summary(
 async def list_elevators(
     db: Annotated[AsyncSession, Depends(get_db)],
     _: Annotated[User, Depends(get_current_user)],
-    group_id: UUID | None = None,
+    group_id: int | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(100, ge=1, le=500),
 ):
@@ -91,44 +91,32 @@ async def list_elevators(
         .order_by(Elevator.dad_car_id)
     )
     if group_id:
-        query = query.join(group_elevators).where(group_elevators.c.group_id == group_id)
+        query = (
+            query.join(group_elevators, Elevator.elevator_id == group_elevators.c.elevator_id)
+            .join(Group, Group.group_id == group_elevators.c.group_id)
+            .where(Group.dad_group_id == group_id)
+        )
     query = query.offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(query)
     return [_elevator_to_out(e) for e in result.scalars().all()]
 
 
-@router.get("/pending-configs/list", response_model=list[PendingConfigOut])
-async def list_pending_configs(
+@router.post("/device-config")
+async def device_config(
+    body: DadConfigPayload,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission("manage_elevators"))],
 ):
-    result = await db.execute(
-        select(PendingConfig).where(PendingConfig.status == "PENDING").order_by(PendingConfig.received_at.desc())
-    )
-    return result.scalars().all()
-
-
-@router.post("/sync", response_model=PendingConfigOut)
-async def sync_config(
-    body: SyncConfigRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission("manage_elevators"))],
-):
-    result = await db.execute(select(PendingConfig).where(PendingConfig.id == body.pending_config_id))
-    pending = result.scalar_one_or_none()
-    if not pending:
-        raise HTTPException(404, "Pending config not found")
-    if body.action == "reject":
-        pending.status = "REJECTED"
-    else:
-        try:
-            config = DadConfigPayload.model_validate(pending.config_payload)
-        except ValidationError as exc:
-            raise HTTPException(422, f"Invalid config payload: {exc}") from exc
-        await apply_dad_config(db, config)
-        pending.status = "APPLIED"
-    await db.flush()
-    return pending
+    try:
+        group = await apply_dad_config(db, body)
+        await db.commit()
+        return {
+            "status": "success",
+            "group_id": group.dad_group_id,
+            "device_id": group.device_id,
+        }
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(500, f"Failed to apply config: {exc}")
 
 
 @router.get("/{elevator_id}", response_model=ElevatorOut)
@@ -183,8 +171,9 @@ async def create_elevator(
             ElevatorFloorConfig(
                 elevator_id=elevator.elevator_id,
                 floor_index=i,
-                front_label=f"{label}-F",
-                rear_label=f"{label}-R",
+                label=label,
+                openings_front=True,
+                openings_rear=True,
             )
         )
 

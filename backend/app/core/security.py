@@ -31,6 +31,14 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
     )
+    # Add mosquitto-jwt-auth claims to allow MQTT pub/sub.
+    # Different plugin versions have used `subs` vs `subl` for subscriptions.
+    if "publ" not in to_encode:
+        to_encode["publ"] = ["#"]
+    if "subl" not in to_encode and "subs" not in to_encode:
+        to_encode["subl"] = ["#"]
+        to_encode["subs"] = ["#"]
+        
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 

@@ -19,7 +19,7 @@ export default function Monitor() {
     } catch { return new Set(); }
   });
   const [statusFilter, setStatusFilter] = useState<ElevatorStatus | 'all'>('all');
-  const [groupFilter, setGroupFilter] = useState<string | null>(null);
+  const [groupFilter, setGroupFilter] = useState<number | null>(null);
   const [showWatchedOnly, setShowWatchedOnly] = useState(false);
   const { elevatorUpdates } = useWebSocket();
 

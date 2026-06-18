@@ -20,8 +20,9 @@ function defaultLayout(groups: Group[]): Record<string, BuildingPosition> {
   const cols = Math.ceil(Math.sqrt(groups.length));
   const result: Record<string, BuildingPosition> = {};
   groups.forEach((g, i) => {
-    result[g.group_id] = {
-      groupId: g.group_id,
+    const id = String(g.group_id);
+    result[id] = {
+      groupId: id,
       x: 80 + (i % cols) * 220,
       y: 80 + Math.floor(i / cols) * 200,
       order: i,
@@ -38,8 +39,9 @@ export function useBuildingPositions(groups: Group[]) {
     const saved = loadPositions();
     const merged = { ...defaultLayout(groups), ...saved };
     groups.forEach((g, i) => {
-      if (!merged[g.group_id]) {
-        merged[g.group_id] = { groupId: g.group_id, x: 100, y: 100 + i * 180, order: i };
+      const id = String(g.group_id);
+      if (!merged[id]) {
+        merged[id] = { groupId: id, x: 100, y: 100 + i * 180, order: i };
       }
     });
     setPositions(merged);

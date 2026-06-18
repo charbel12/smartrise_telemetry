@@ -9,8 +9,7 @@ export interface User {
 }
 
 export interface Group {
-  group_id: string;
-  dad_group_id: number;
+  group_id: number;
   device_id: string;
   group_name: string;
   is_smartrise: boolean;
@@ -19,6 +18,8 @@ export interface Group {
   num_floors: number;
   number_of_cars: number;
   elevator_count: number;
+  online_count: number;
+  fault_count: number;
 }
 
 export interface ElevatorData {
@@ -40,7 +41,7 @@ export interface Elevator {
   landing_offset: number;
   bottom_position: number;
   floor_height: number;
-  group_ids: string[];
+  group_ids: number[];
   floor_configs: { floor_index: number; front_label: string; rear_label: string }[];
   data: ElevatorData | null;
 }
@@ -48,7 +49,7 @@ export interface Elevator {
 export interface Event {
   time: string;
   elevator_id: string;
-  group_id: string | null;
+  group_id: number | null;
   event_type: string;
   event_code: string | null;
   payload: Record<string, unknown>;

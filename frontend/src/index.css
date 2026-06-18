@@ -3,16 +3,16 @@
 @tailwind utilities;
 
 :root {
-  --glass-bg: rgba(15, 23, 32, 0.72);
-  --glass-border: rgba(45, 212, 191, 0.18);
-  --glow-teal: rgba(45, 212, 191, 0.35);
-  --glow-cyan: rgba(34, 211, 238, 0.25);
+  --glass-bg: rgba(9, 41, 77, 0.72);
+  --glass-border: rgba(9, 80, 127, 0.25);
+  --glow-teal: rgba(9, 80, 127, 0.45);
+  --glow-cyan: rgba(56, 189, 248, 0.2);
 }
 
 body {
   font-family: 'Inter', system-ui, sans-serif;
-  background: radial-gradient(ellipse at 20% 0%, rgba(45, 212, 191, 0.08) 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 100%, rgba(34, 211, 238, 0.06) 0%, transparent 50%),
+  background: radial-gradient(ellipse at 20% 0%, rgba(9, 80, 127, 0.15) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 100%, rgba(56, 189, 248, 0.05) 0%, transparent 50%),
     #0a0f14;
   min-height: 100vh;
 }
@@ -66,9 +66,9 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(45, 212, 191, 0.2);
+  background: rgba(9, 80, 127, 0.3);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(45, 212, 191, 0.35);
+  background: rgba(9, 80, 127, 0.5);
 }

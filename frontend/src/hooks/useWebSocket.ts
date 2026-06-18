@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ElevatorData, Event } from '../types';
 
-const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8000';
+const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const getWsUrl = () => {
+  const host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return import.meta.env.VITE_WS_URL || `${wsProtocol}//${host}:8000`;
+  }
+  return `${wsProtocol}//${host}:8000`;
+};
+const WS_URL = getWsUrl();
 
 interface WsMessage {
   type: string;
@@ -23,7 +31,7 @@ export function useWebSocket(channel = 'dashboard') {
     const token = localStorage.getItem('token');
     if (!token) return;
 
-    const ws = new WebSocket(`${WS_URL}/ws/${channel}`);
+    const ws = new WebSocket(`${WS_URL}/ws/${channel}?token=${token}`);
     wsRef.current = ws;
 
     ws.onopen = () => setConnected(true);
@@ -42,7 +50,12 @@ export function useWebSocket(channel = 'dashboard') {
             [msg.elevator_id!]: { ...msg.data!, label: msg.data!.label },
           }));
         } else if (msg.type === 'event' && msg.event) {
-          setEvents((prev) => [msg.event!, ...prev].slice(0, 200));
+          const normalizedEvent = {
+            ...msg.event!,
+            group_id:
+              typeof msg.event!.group_id === 'string' ? Number(msg.event!.group_id) : msg.event!.group_id,
+          };
+          setEvents((prev) => [normalizedEvent, ...prev].slice(0, 200));
         } else if (msg.type === 'pending_config') {
           setPendingConfigCount((c) => c + 1);
         }

@@ -13,8 +13,7 @@ export default function Dashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [elevators, setElevators] = useState<Elevator[]>([]);
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
-  const [pendingConfigs, setPendingConfigs] = useState(0);
+  const [selectedGroup, setSelectedGroup] = useState<number | null>(null);
   const { elevatorUpdates, events } = useWebSocket();
   const { hasPermission } = useAuth();
 
@@ -24,9 +23,7 @@ export default function Dashboard() {
       setGroups(g);
       setElevators(e);
     });
-    if (hasPermission('manage_elevators')) {
-      api.getPendingConfigs().then((c) => setPendingConfigs(c.length));
-    }
+
   }, [hasPermission]);
 
   const mergedElevators = useMemo(
@@ -39,9 +36,17 @@ export default function Dashboard() {
     [elevators, elevatorUpdates],
   );
 
-  const filtered = selectedGroup
-    ? mergedElevators.filter((e) => e.group_ids.includes(selectedGroup))
-    : mergedElevators;
+  const filtered = useMemo(() => {
+    return selectedGroup
+      ? mergedElevators.filter((e) => e.group_ids.includes(selectedGroup))
+      : mergedElevators;
+  }, [mergedElevators, selectedGroup]);
+
+  const displayedGroups = useMemo(() => {
+    return selectedGroup
+      ? groups.filter((g) => g.group_id === selectedGroup)
+      : groups;
+  }, [groups, selectedGroup]);
 
   const stats = [
     { label: 'Total Cars', value: summary?.total_elevators ?? 0, icon: Building2, color: 'text-accent-teal' },
@@ -57,18 +62,7 @@ export default function Dashboard() {
         <Link to="/map" className="btn-primary text-xs">Open Building Map</Link>
       </div>
 
-      {pendingConfigs > 0 && hasPermission('manage_elevators') && (
-        <div className="glass-panel p-4 border-accent-teal/40 flex items-center justify-between animate-slide-up">
-          <div className="flex items-center gap-3">
-            <Activity className="text-accent-teal" size={20} />
-            <div>
-              <p className="text-sm font-medium text-white">Pending Configuration Sync</p>
-              <p className="text-xs text-gray-400">{pendingConfigs} configuration(s) awaiting review from DAD wizard</p>
-            </div>
-          </div>
-          <Link to="/admin" className="btn-primary">Review & Sync</Link>
-        </div>
-      )}
+
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {stats.map((s) => (
@@ -85,9 +79,8 @@ export default function Dashboard() {
       <div className="flex gap-2 flex-wrap">
         <button
           onClick={() => setSelectedGroup(null)}
-          className={`px-3 py-1.5 rounded-lg text-xs transition-all ${
-            !selectedGroup ? 'bg-accent-teal/20 text-accent-teal border border-accent-teal/30' : 'btn-ghost'
-          }`}
+          className={`px-3 py-1.5 rounded-lg text-xs transition-all ${!selectedGroup ? 'bg-accent-teal/20 text-accent-teal border border-accent-teal/30' : 'btn-ghost'
+            }`}
         >
           All Buildings
         </button>
@@ -95,11 +88,10 @@ export default function Dashboard() {
           <button
             key={g.group_id}
             onClick={() => setSelectedGroup(g.group_id)}
-            className={`px-3 py-1.5 rounded-lg text-xs transition-all ${
-              selectedGroup === g.group_id
-                ? 'bg-accent-teal/20 text-accent-teal border border-accent-teal/30'
-                : 'btn-ghost'
-            }`}
+            className={`px-3 py-1.5 rounded-lg text-xs transition-all ${selectedGroup === g.group_id
+              ? 'bg-accent-teal/20 text-accent-teal border border-accent-teal/30'
+              : 'btn-ghost'
+              }`}
           >
             {g.group_name}
           </button>
@@ -107,13 +99,50 @@ export default function Dashboard() {
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 grid sm:grid-cols-2 gap-3">
-          {filtered.map((e) => {
-            const groupName = groups.find((g) => e.group_ids.includes(g.group_id))?.group_name;
-            return <ElevatorCard key={e.elevator_id} elevator={e} groupName={groupName} />;
+        <div className="lg:col-span-2 space-y-6">
+          {displayedGroups.map((group) => {
+            const groupElevators = filtered.filter((e) => e.group_ids.includes(group.group_id));
+            if (groupElevators.length === 0) return null;
+            return (
+              <div key={group.group_id} className="space-y-2">
+                <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
+                  <h2 className="text-sm font-semibold text-accent-teal uppercase tracking-wider">
+                    {group.group_name}
+                  </h2>
+                  <span className="text-xs text-gray-400">
+                    ({groupElevators.length} {groupElevators.length === 1 ? 'elevator' : 'elevators'})
+                  </span>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  {groupElevators.map((e) => (
+                    <ElevatorCard key={e.elevator_id} elevator={e} groupName={group.group_name} />
+                  ))}
+                </div>
+              </div>
+            );
           })}
+          
+          {selectedGroup === null && filtered.filter((e) => e.group_ids.length === 0).length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
+                <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider">
+                  Unassigned Elevators
+                </h2>
+                <span className="text-xs text-gray-400">
+                  ({filtered.filter((e) => e.group_ids.length === 0).length})
+                </span>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-3">
+                {filtered.filter((e) => e.group_ids.length === 0).map((e) => (
+                  <ElevatorCard key={e.elevator_id} elevator={e} />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <EventLog events={events} />
+        <div className="lg:col-span-1">
+          <EventLog events={events} elevators={elevators} groups={groups} />
+        </div>
       </div>
     </div>
   );

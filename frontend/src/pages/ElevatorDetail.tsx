@@ -114,7 +114,7 @@ export default function ElevatorDetail() {
             </div>
           )}
 
-          <EventLog events={allEvents} maxHeight="250px" />
+          <EventLog events={allEvents} elevators={[merged]} groups={[group]} maxHeight="250px" />
         </div>
       </div>
     </div>

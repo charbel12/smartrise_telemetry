@@ -1,9 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, status
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+import traceback
 
 from app.api import auth, elevators, events, groups, telemetry_simulator, users
 from app.core.config import settings
@@ -12,7 +14,10 @@ from app.services.mqtt_consumer import mqtt_consumer
 from app.services.ws_manager import ws_manager
 from app.seed import seed_database
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
 
@@ -47,8 +52,10 @@ async def setup_timescale():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    print("[lifespan] starting up")
     await setup_timescale()
     await seed_database()
+    print(f"[lifespan] TELEMETRY_DEBUG={settings.telemetry_debug}")
     await mqtt_consumer.start()
     logger.info("Application started")
     yield
@@ -60,7 +67,7 @@ app = FastAPI(title="Telemetry Monitor API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
+    allow_origin_regex="https?://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -74,16 +81,42 @@ app.include_router(users.router)
 app.include_router(telemetry_simulator.router)
 
 
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error(f"Unhandled Exception on {request.method} {request.url.path}: {exc}")
+    logger.error(traceback.format_exc())
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "An unexpected internal server error occurred."},
+    )
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok"}
 
 
+from app.core.security import decode_token
+
 @app.websocket("/ws/{channel}")
-async def websocket_endpoint(websocket: WebSocket, channel: str = "dashboard"):
+async def websocket_endpoint(
+    websocket: WebSocket,
+    channel: str = "dashboard",
+    token: str | None = None,
+):
+    if not token:
+        await websocket.close(code=1008)
+        return
+    try:
+        decode_token(token)
+    except Exception:
+        await websocket.close(code=1008)
+        return
+
     await ws_manager.connect(websocket, channel)
     try:
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
         await ws_manager.disconnect(websocket, channel)
+

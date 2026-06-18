@@ -105,6 +105,8 @@ class Elevator(Base):
     landing_offset: Mapped[float] = mapped_column(Float, default=0.0)
     bottom_position: Mapped[float] = mapped_column(Float, default=0.0)
     floor_height: Mapped[float] = mapped_column(Float, default=3.0)
+    speed: Mapped[int] = mapped_column(Integer, default=0)
+    has_rear: Mapped[bool] = mapped_column(Boolean, default=False)
 
     groups: Mapped[list[Group]] = relationship(secondary=group_elevators, back_populates="elevators")
     floor_configs: Mapped[list["ElevatorFloorConfig"]] = relationship(back_populates="elevator", cascade="all, delete-orphan")
@@ -118,10 +120,19 @@ class ElevatorFloorConfig(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     elevator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("elevators.elevator_id", ondelete="CASCADE"))
     floor_index: Mapped[int] = mapped_column(Integer)
-    front_label: Mapped[str] = mapped_column(String(32), default="")
-    rear_label: Mapped[str] = mapped_column(String(32), default="")
+    label: Mapped[str] = mapped_column(String(32), default="")
+    openings_front: Mapped[bool] = mapped_column(Boolean, default=False)
+    openings_rear: Mapped[bool] = mapped_column(Boolean, default=False)
 
     elevator: Mapped[Elevator] = relationship(back_populates="floor_configs")
+
+    @property
+    def front_label(self) -> str:
+        return f"{self.label}-F" if self.openings_front else ""
+
+    @property
+    def rear_label(self) -> str:
+        return f"{self.label}-R" if self.openings_rear else ""
 
 
 class ElevatorData(Base):

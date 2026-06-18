@@ -33,7 +33,7 @@ export default function Login() {
             <Radio size={24} className="text-accent-teal" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white">Telemetry Monitor</h1>
+            <h1 className="text-xl font-bold text-white">Smartrise Telemetry Monitor</h1>
             <p className="text-sm text-gray-500">Elevator Control System</p>
           </div>
         </div>

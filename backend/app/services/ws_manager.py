@@ -6,6 +6,8 @@ from typing import Any
 
 from fastapi import WebSocket
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -47,10 +49,18 @@ class WebSocketManager:
 
     async def broadcast_elevator_update(self, elevator_id: str, data: dict[str, Any]) -> None:
         await self.broadcast({"type": "elevator_update", "elevator_id": elevator_id, "data": data})
+        group_id = data.get("group_id")
+        if group_id:
+            await self.broadcast(
+                {"type": "elevator_update", "elevator_id": elevator_id, "data": data},
+                channel=f"group:{group_id}",
+            )
         await self.broadcast(
             {"type": "elevator_update", "elevator_id": elevator_id, "data": data},
             channel=f"elevator:{elevator_id}",
         )
+        if settings.telemetry_debug:
+            logger.info("WS broadcast elevator_update elevator_id=%s group_id=%s", elevator_id, group_id)
 
     async def broadcast_event(self, event: dict[str, Any]) -> None:
         await self.broadcast({"type": "event", "event": event})

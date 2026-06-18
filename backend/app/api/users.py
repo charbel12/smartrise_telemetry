@@ -7,11 +7,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.security import hash_password, require_permission, user_permissions
+from app.core.security import get_current_user, hash_password, require_permission, user_permissions, verify_password
 from app.models.models import Role, User
-from app.schemas.schemas import UserCreate, UserOut, UserUpdate
+from app.schemas.schemas import ChangePasswordRequest, UserCreate, UserOut, UserUpdate
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+@router.put("/me/password")
+async def change_password(
+    body: ChangePasswordRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    result = await db.execute(select(User).where(User.id == user.id))
+    current_user = result.scalar_one_or_none()
+    if not current_user:
+        raise HTTPException(404, "User not found")
+    
+    if not verify_password(body.old_password, current_user.hashed_password):
+        raise HTTPException(400, "Incorrect old password")
+        
+    current_user.hashed_password = hash_password(body.new_password)
+    await db.flush()
+    return {"status": "success"}
 
 
 @router.get("", response_model=list[UserOut])

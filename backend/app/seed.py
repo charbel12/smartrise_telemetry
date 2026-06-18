@@ -3,6 +3,7 @@ import logging
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
+from app.core.config import settings
 from app.core.security import hash_password
 from app.models.models import (
     Elevator,
@@ -125,10 +126,10 @@ async def seed_database():
             roles=[role_map["Super Admin"]],
         ))
         session.add(User(
-            username="tech",
+            username=getattr(settings, "tech_username", "tech"),
             email="tech@telemetry.local",
-            hashed_password=hash_password("tech123"),
-            full_name="Field Technician",
+            hashed_password=hash_password(getattr(settings, "tech_password", "tech123")),
+            full_name="Field Technician (Client)",
             roles=[role_map["Technician"]],
         ))
         session.add(User(
@@ -167,11 +168,13 @@ async def seed_database():
                 await session.flush()
 
                 for i in range(building["num_floors"]):
+                    label = "G" if i == 0 else ("R" if i == building["num_floors"] - 1 else str(i))
                     session.add(ElevatorFloorConfig(
                         elevator_id=elevator.elevator_id,
                         floor_index=i,
-                        front_label=front_labels[i],
-                        rear_label=rear_labels[i],
+                        label=label,
+                        openings_front=True,
+                        openings_rear=True,
                     ))
 
                 session.add(ElevatorData(

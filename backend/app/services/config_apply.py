@@ -1,4 +1,4 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import Elevator, ElevatorData, ElevatorFloorConfig, Group, group_elevators
@@ -12,7 +12,6 @@ async def apply_dad_config(session: AsyncSession, payload: DadConfigPayload) -> 
     group = result.scalar_one_or_none()
 
     if group:
-        group.dad_group_id = g.id
         group.group_name = g.name
         group.description = g.description
         group.num_floors = g.number_of_floors
@@ -20,8 +19,12 @@ async def apply_dad_config(session: AsyncSession, payload: DadConfigPayload) -> 
         group.is_smartrise = g.is_smartrise
         group.ip_address = g.ip_address
     else:
+        res = await session.execute(select(func.max(Group.dad_group_id)))
+        max_id = res.scalar()
+        dad_group_id = (max_id or 0) + 1
+
         group = Group(
-            dad_group_id=g.id,
+            dad_group_id=dad_group_id,
             device_id=g.device_id,
             group_name=g.name,
             description=g.description,
@@ -43,14 +46,14 @@ async def apply_dad_config(session: AsyncSession, payload: DadConfigPayload) -> 
         seen_car_ids.add(car.id)
         elevator = cars_by_id.get(car.id)
 
-        num_floors = max(len(car.front_labels), len(car.rear_labels), g.number_of_floors)
-
         if elevator:
             elevator.label = car.name
             elevator.landing_offset = car.group_landing_offset
             elevator.bottom_position = car.bottom_position
+            elevator.num_floors = car.floor_count
             elevator.floor_height = car.floor_height
-            elevator.num_floors = num_floors
+            elevator.speed = car.speed
+            elevator.has_rear = car.has_rear
         else:
             elevator = Elevator(
                 dad_car_id=car.id,
@@ -59,7 +62,9 @@ async def apply_dad_config(session: AsyncSession, payload: DadConfigPayload) -> 
                 landing_offset=car.group_landing_offset,
                 bottom_position=car.bottom_position,
                 floor_height=car.floor_height,
-                num_floors=num_floors,
+                num_floors=car.floor_count,
+                speed=car.speed,
+                has_rear=car.has_rear,
             )
             session.add(elevator)
             await session.flush()
@@ -72,15 +77,15 @@ async def apply_dad_config(session: AsyncSession, payload: DadConfigPayload) -> 
 
         await session.execute(delete(ElevatorFloorConfig).where(ElevatorFloorConfig.elevator_id == elevator.elevator_id))
 
-        for idx in range(num_floors):
-            front = car.front_labels[idx] if idx < len(car.front_labels) else ""
-            rear = car.rear_labels[idx] if idx < len(car.rear_labels) else ""
+        for floor in car.floors:
+
             session.add(
                 ElevatorFloorConfig(
                     elevator_id=elevator.elevator_id,
-                    floor_index=idx,
-                    front_label=front,
-                    rear_label=rear,
+                    floor_index=floor.index,
+                    label=floor.label,
+                    openings_front=floor.openings_front,
+                    openings_rear=floor.openings_rear,
                 )
             )
 
